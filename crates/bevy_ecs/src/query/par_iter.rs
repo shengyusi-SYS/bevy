@@ -10,6 +10,36 @@ use super::{IterQueryData, QueryFilter, QueryItem, QueryState, ReadOnlyQueryData
 
 use alloc::vec::Vec;
 
+#[cfg(all(not(target_arch = "wasm32"), feature = "multi_threaded"))]
+static MINIMUM_PARALLEL_QUERY_ROWS: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+
+#[cfg(all(not(target_arch = "wasm32"), feature = "multi_threaded"))]
+fn query_minimum_from_environment_or(default: u32) -> u32 {
+    std::env::var("BEVY_DIAGNOSTIC_QUERY_MIN_ROWS")
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(default)
+}
+
+/// Initializes the process-wide candidate-row threshold for parallel queries.
+///
+/// Call before the first parallel query. Smaller queries execute on the calling
+/// thread; task pool sizes and schedule executors are unchanged. The default is
+/// zero. The existing `BEVY_DIAGNOSTIC_QUERY_MIN_ROWS` environment override takes
+/// precedence, allowing same-binary diagnostic comparisons.
+///
+/// Returns the active threshold. An earlier initialization is retained, so this
+/// never changes a running policy.
+#[cfg(all(not(target_arch = "wasm32"), feature = "multi_threaded"))]
+pub fn initialize_parallel_query_min_rows(minimum: u32) -> u32 {
+    *MINIMUM_PARALLEL_QUERY_ROWS.get_or_init(|| query_minimum_from_environment_or(minimum))
+}
+
+#[cfg(all(not(target_arch = "wasm32"), feature = "multi_threaded"))]
+fn parallel_query_min_rows() -> u32 {
+    initialize_parallel_query_min_rows(0)
+}
+
 /// A parallel iterator over query results of a [`Query`](crate::system::Query).
 ///
 /// This struct is created by the [`Query::par_iter`](crate::system::Query::par_iter) and
@@ -103,7 +133,7 @@ impl<'w, 's, D: IterQueryData, F: QueryFilter> QueryParIter<'w, 's, D, F> {
         #[cfg(all(not(target_arch = "wasm32"), feature = "multi_threaded"))]
         {
             let thread_count = bevy_tasks::ComputeTaskPool::get().thread_num();
-            if thread_count <= 1 {
+            if thread_count <= 1 || self.has_fewer_matched_rows(parallel_query_min_rows()) {
                 let init = init();
                 // SAFETY: See the safety comment above.
                 unsafe {
@@ -128,6 +158,34 @@ impl<'w, 's, D: IterQueryData, F: QueryFilter> QueryParIter<'w, 's, D, F> {
                 }
             }
         }
+    }
+
+    #[cfg(all(not(target_arch = "wasm32"), feature = "multi_threaded"))]
+    fn has_fewer_matched_rows(&self, mut remaining: u32) -> bool {
+        if remaining == 0 {
+            return false;
+        }
+        // Count candidate rows only, without accessing component values or
+        // evaluating dynamic filters. Stop as soon as parallel work is large.
+        // SAFETY: only shared table metadata is inspected, as in get_batch_size;
+        // component values and ticks are not accessed through this reference.
+        let tables = unsafe { &self.world.world_metadata().storages().tables };
+        let archetypes = self.world.archetypes();
+        for id in &self.state.matched_storage_ids {
+            let count = if self.state.is_dense {
+                // SAFETY: dense matched_storage_ids contain valid TableIds;
+                // only immutable metadata is read, as in get_batch_size.
+                tables[unsafe { id.table_id }].entity_count()
+            } else {
+                // SAFETY: sparse matched_storage_ids contain ArchetypeIds.
+                archetypes[unsafe { id.archetype_id }].len()
+            };
+            if count >= remaining {
+                return false;
+            }
+            remaining -= count;
+        }
+        true
     }
 
     #[cfg(all(not(target_arch = "wasm32"), feature = "multi_threaded"))]
