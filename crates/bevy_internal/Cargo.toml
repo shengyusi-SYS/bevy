@@ -337,6 +337,9 @@ meshlet = ["bevy_pbr?/meshlet"]
 # Enables processing meshes into meshlet meshes for bevy_pbr
 meshlet_processor = ["bevy_pbr?/meshlet_processor"]
 
+# Adds audio support and enables labels when developer tools are active
+bevy_audio = ["dep:bevy_audio", "bevy_dev_tools?/audio"]
+
 # Provides a collection of developer tools
 bevy_dev_tools = ["dep:bevy_dev_tools"]
 
@@ -562,7 +565,7 @@ bevy_core_pipeline = { path = "../bevy_core_pipeline", optional = true, version 
 bevy_post_process = { path = "../bevy_post_process", optional = true, version = "0.20.1" }
 bevy_ui_widgets = { path = "../bevy_ui_widgets", optional = true, version = "0.20.1" }
 bevy_anti_alias = { path = "../bevy_anti_alias", optional = true, version = "0.20.1" }
-bevy_dev_tools = { path = "../bevy_dev_tools", optional = true, version = "0.20.1" }
+bevy_dev_tools = { path = "../bevy_dev_tools", optional = true, version = "0.20.1", default-features = false }
 bevy_extract = { path = "../bevy_extract", optional = true, version = "0.20.1" }
 bevy_gilrs = { path = "../bevy_gilrs", optional = true, version = "0.20.1" }
 bevy_gizmos = { path = "../bevy_gizmos", optional = true, version = "0.20.1", default-features = false }

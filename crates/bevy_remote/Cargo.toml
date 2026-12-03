@@ -25,7 +25,7 @@ bevy_render = ["dep:bevy_render", "bevy_dev_tools/render"]
 bevy_app = { path = "../bevy_app", version = "0.20.1" }
 bevy_color = { path = "../bevy_color", version = "0.20.1" }
 bevy_derive = { path = "../bevy_derive", version = "0.20.1" }
-bevy_dev_tools = { path = "../bevy_dev_tools", version = "0.20.1", features = [
+bevy_dev_tools = { path = "../bevy_dev_tools", version = "0.20.1", default-features = false, features = [
   "schedule_data",
 ] }
 bevy_ecs = { path = "../bevy_ecs", version = "0.20.1", features = [
